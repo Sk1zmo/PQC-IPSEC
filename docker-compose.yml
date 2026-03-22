@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: pqc-postgres
+    environment:
+      POSTGRES_DB: pqc_platform
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d pqc_platform"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7
+    container_name: pqc-redis
+    ports:
+      - "6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pqc-backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      APP_ENV: docker
+      HTTP_PORT: 8080
+      POSTGRES_URL: postgres://postgres:postgres@postgres:5432/pqc_platform?sslmode=disable
+      REDIS_ADDR: redis:6379
+      REDIS_DB: 0
+      JWT_SECRET: super-secret-change-in-production
+      JWT_ISSUER: pqc-platform
+      SIMULATION_MODE: "true"
+      SIMULATION_NODES: 10000
+      SIMULATION_TICK: 1s
+      REQUIRE_AUTH: "true"
+      OTEL_ENABLED: "true"
+      PROMETHEUS_PATH: /prometheus
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
